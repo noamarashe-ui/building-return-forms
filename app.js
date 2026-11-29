@@ -5,7 +5,7 @@ window.addEventListener('error', e => {
   try { document.body.insertAdjacentHTML('afterbegin', '<p style="padding:10px;margin:0;color:#c0392b;background:#fff;font:14px sans-serif">שגיאה: ' + String(e.message).replace(/</g, '&lt;') + '</p>'); } catch (_) { /* ignore */ }
 });
 /* ============ הגדרות ============ */
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 /* ב-WebView של Capacitor ללא bundler אין registerPlugin; קוראים לתוסף דרך nativePromise */
 const Native = NATIVE ? {
@@ -578,7 +578,7 @@ async function autoBackup(force) {
   } catch (_) { /* גיבוי אוטומטי הוא בונוס – לא מפריע לעבודה */ }
 }
 async function savePdfToFolder(rec) {
-  const r = await nativeSave(rec.pdf, rec.pdfName, '');
+  const r = await nativeSave(rec.pdf, rec.pdfName, safeName(rec.site || 'ללא אתר')); /* תיקייה נפרדת לכל אתר */
   rec.fileUri = r.uri; rec.filePath = r.path;
   await saveNow(rec);
   return r;

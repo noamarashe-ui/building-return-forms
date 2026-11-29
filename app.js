@@ -5,7 +5,7 @@ window.addEventListener('error', e => {
   try { document.body.insertAdjacentHTML('afterbegin', '<p style="padding:10px;margin:0;color:#c0392b;background:#fff;font:14px sans-serif">שגיאה: ' + String(e.message).replace(/</g, '&lt;') + '</p>'); } catch (_) { /* ignore */ }
 });
 /* ============ הגדרות ============ */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 /* ב-WebView של Capacitor ללא bundler אין registerPlugin; קוראים לתוסף דרך nativePromise */
 const Native = NATIVE ? {
@@ -294,8 +294,18 @@ async function importBuildings(rows) {
     (stat.nokey ? `\nשורות ללא מספר מבנה (לא יובאו): ${stat.nokey}` : '');
 }
 
-async function importFile(file) {
-  const buf = await file.arrayBuffer();
+/* קריאת קובץ שנבחר: ניסיון ראשון arrayBuffer, ואם נכשל – FileReader */
+async function readFileBuf(f) {
+  try { return await f.arrayBuffer(); }
+  catch (e1) {
+    return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error || e1); r.readAsArrayBuffer(f); });
+  }
+}
+const readErr = err => /could not be found|NotFound/i.test(err.message || err.name || '')
+  ? 'לא ניתן לקרוא את הקובץ. העתק אותו לתיקיית "הורדות" בטלפון (לא מגוגל דרייב / אחרונים) ובחר שוב.'
+  : (err.message || String(err));
+async function importFile(file, buf0) {
+  const buf = buf0 || await file.arrayBuffer();
   if (/\.json$/i.test(file.name)) return importBackup(buf);
   const msgs = [];
   for (const sh of workbookSheets(buf, file.name)) {
@@ -796,20 +806,23 @@ function wire() {
   window.addEventListener('error', e => toast('שגיאה: ' + e.message, 6000));
   window.addEventListener('unhandledrejection', e => toast('שגיאה: ' + ((e.reason && e.reason.message) || e.reason), 6000));
   $('#impFile').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const f = e.target.files[0]; if (!f) return;
     note($('#impMsg'), 'קורא את הקובץ: ' + f.name + ' …');
-    try { note($('#impMsg'), await importFile(f)); renderExport(); }
-    catch (err) { note($('#impMsg'), 'שגיאה בייבוא: ' + err.message); }
+    try {
+      const buf = await readFileBuf(f); e.target.value = ''; /* מאפסים רק אחרי שהקובץ נקרא */
+      note($('#impMsg'), await importFile(f, buf)); renderExport();
+    } catch (err) { e.target.value = ''; note($('#impMsg'), 'שגיאה בייבוא: ' + readErr(err)); }
   });
   $('#cfgFile').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const f = e.target.files[0]; if (!f) return;
     note($('#cfgMsg'), 'קורא את הקובץ: ' + f.name + ' …');
     try {
-      const cfg = JSON.parse(await f.text());
+      const buf = await readFileBuf(f); e.target.value = '';
+      const cfg = JSON.parse(new TextDecoder().decode(buf).replace(/^\uFEFF/, ''));
       if (!Array.isArray(cfg.signers) || !cfg.signers.length || !Array.isArray(cfg.paragraphs) || !cfg.docTitle) throw new Error('קובץ הגדרות לא תקין');
       await DB.setCfg(cfg); applyConfig(cfg); S.map.forEach(fillSigners);
       note($('#cfgMsg'), 'ההגדרות נטענו: ' + CFG.docTitle); renderExport();
-    } catch (err) { note($('#cfgMsg'), 'שגיאה: ' + err.message); }
+    } catch (err) { e.target.value = ''; note($('#cfgMsg'), 'שגיאה: ' + readErr(err)); }
   });
   $('#cfgReset').addEventListener('click', async () => {
     await DB.setCfg(null); applyConfig(null); note($('#cfgMsg'), 'הוחזרה ברירת המחדל הגנרית'); renderExport();
